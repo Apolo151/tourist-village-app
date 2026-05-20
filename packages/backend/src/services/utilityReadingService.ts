@@ -311,18 +311,19 @@ export class UtilityReadingService {
 
     // Transform data and calculate costs
     const transformedUtilityReadings = utilityReadings.map((ur: any) => {
-      // Calculate usage with meter rollover handling
-      const waterUsage = calculateMeterUsage(
-        ur.water_start_reading ? parseFloat(ur.water_start_reading) : null,
-        ur.water_end_reading ? parseFloat(ur.water_end_reading) : null
-      );
-      const electricityUsage = calculateMeterUsage(
-        ur.electricity_start_reading ? parseFloat(ur.electricity_start_reading) : null,
-        ur.electricity_end_reading ? parseFloat(ur.electricity_end_reading) : null
-      );
-      
-      const waterCost = waterUsage * (parseFloat(ur.village_water_price) || 0);
-      const electricityCost = electricityUsage * (parseFloat(ur.village_electricity_price) || 0);
+      // Prefer stored snapshot costs; fall back to live rate for legacy null rows
+      const waterCost = (ur.water_cost !== null && ur.water_cost !== undefined)
+        ? parseFloat(ur.water_cost)
+        : calculateMeterUsage(
+            ur.water_start_reading ? parseFloat(ur.water_start_reading) : null,
+            ur.water_end_reading ? parseFloat(ur.water_end_reading) : null
+          ) * (parseFloat(ur.village_water_price) || 0);
+      const electricityCost = (ur.electricity_cost !== null && ur.electricity_cost !== undefined)
+        ? parseFloat(ur.electricity_cost)
+        : calculateMeterUsage(
+            ur.electricity_start_reading ? parseFloat(ur.electricity_start_reading) : null,
+            ur.electricity_end_reading ? parseFloat(ur.electricity_end_reading) : null
+          ) * (parseFloat(ur.village_electricity_price) || 0);
       const totalCost = waterCost + electricityCost;
 
       return {
@@ -626,18 +627,19 @@ export class UtilityReadingService {
       return null;
     }
 
-    // Calculate usage with meter rollover handling
-    const waterUsage = calculateMeterUsage(
-      utilityReading.water_start_reading ? parseFloat(utilityReading.water_start_reading) : null,
-      utilityReading.water_end_reading ? parseFloat(utilityReading.water_end_reading) : null
-    );
-    const electricityUsage = calculateMeterUsage(
-      utilityReading.electricity_start_reading ? parseFloat(utilityReading.electricity_start_reading) : null,
-      utilityReading.electricity_end_reading ? parseFloat(utilityReading.electricity_end_reading) : null
-    );
-    
-    const waterCost = waterUsage * (parseFloat(utilityReading.village_water_price) || 0);
-    const electricityCost = electricityUsage * (parseFloat(utilityReading.village_electricity_price) || 0);
+    // Prefer stored snapshot costs; fall back to live rate for legacy null rows
+    const waterCost = (utilityReading.water_cost !== null && utilityReading.water_cost !== undefined)
+      ? parseFloat(utilityReading.water_cost)
+      : calculateMeterUsage(
+          utilityReading.water_start_reading ? parseFloat(utilityReading.water_start_reading) : null,
+          utilityReading.water_end_reading ? parseFloat(utilityReading.water_end_reading) : null
+        ) * (parseFloat(utilityReading.village_water_price) || 0);
+    const electricityCost = (utilityReading.electricity_cost !== null && utilityReading.electricity_cost !== undefined)
+      ? parseFloat(utilityReading.electricity_cost)
+      : calculateMeterUsage(
+          utilityReading.electricity_start_reading ? parseFloat(utilityReading.electricity_start_reading) : null,
+          utilityReading.electricity_end_reading ? parseFloat(utilityReading.electricity_end_reading) : null
+        ) * (parseFloat(utilityReading.village_electricity_price) || 0);
     const totalCost = waterCost + electricityCost;
 
     return {
@@ -792,6 +794,13 @@ export class UtilityReadingService {
         }
       }
 
+      // Fetch village rates to snapshot costs at creation time
+      const village = await trx('villages').where('id', apartment.village_id).first();
+      const waterPrice = village ? parseFloat(village.water_price) || 0 : 0;
+      const electricityPrice = village ? parseFloat(village.electricity_price) || 0 : 0;
+      const snapshotWaterCost = calculateMeterUsage(data.water_start_reading ?? null, data.water_end_reading ?? null) * waterPrice;
+      const snapshotElectricityCost = calculateMeterUsage(data.electricity_start_reading ?? null, data.electricity_end_reading ?? null) * electricityPrice;
+
       try {
         const [utilityReadingId] = await trx('utility_readings')
           .insert({
@@ -806,7 +815,9 @@ export class UtilityReadingService {
             who_pays: data.who_pays,
             created_by: createdBy,
             created_at: new Date(),
-            updated_at: new Date()
+            updated_at: new Date(),
+            water_cost: snapshotWaterCost,
+            electricity_cost: snapshotElectricityCost
           })
           .returning('id');
 
@@ -899,6 +910,30 @@ export class UtilityReadingService {
         if (data.start_date !== undefined) updateData.start_date = new Date(data.start_date);
         if (data.end_date !== undefined) updateData.end_date = new Date(data.end_date);
         if (data.who_pays !== undefined) updateData.who_pays = data.who_pays;
+
+        // Recompute and snapshot costs whenever any reading or apartment changes
+        const readingsChanged =
+          data.water_start_reading !== undefined ||
+          data.water_end_reading !== undefined ||
+          data.electricity_start_reading !== undefined ||
+          data.electricity_end_reading !== undefined ||
+          data.apartment_id !== undefined;
+
+        if (readingsChanged) {
+          const effectiveApartmentId = data.apartment_id ?? existingReading.apartment_id;
+          const effectiveWaterStart = data.water_start_reading !== undefined ? data.water_start_reading : (existingReading.water_start_reading ?? null);
+          const effectiveWaterEnd = data.water_end_reading !== undefined ? data.water_end_reading : (existingReading.water_end_reading ?? null);
+          const effectiveElecStart = data.electricity_start_reading !== undefined ? data.electricity_start_reading : (existingReading.electricity_start_reading ?? null);
+          const effectiveElecEnd = data.electricity_end_reading !== undefined ? data.electricity_end_reading : (existingReading.electricity_end_reading ?? null);
+
+          const apt = await trx('apartments').where('id', effectiveApartmentId).first();
+          const vil = apt ? await trx('villages').where('id', apt.village_id).first() : null;
+          const waterPrice = vil ? parseFloat(vil.water_price) || 0 : 0;
+          const electricityPrice = vil ? parseFloat(vil.electricity_price) || 0 : 0;
+
+          updateData.water_cost = calculateMeterUsage(effectiveWaterStart, effectiveWaterEnd) * waterPrice;
+          updateData.electricity_cost = calculateMeterUsage(effectiveElecStart, effectiveElecEnd) * electricityPrice;
+        }
 
         await trx('utility_readings').where('id', id).update(updateData);
       } catch (error: any) {

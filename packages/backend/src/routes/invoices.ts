@@ -172,9 +172,8 @@ router.get(
         });
       }
 
-      // Calculate utility costs with meter rollover handling
-      // When end < start, assume meter rolled over: usage = (max_meter - start) + end
-      // Only calculate when both readings are present (NOT NULL) - matches JavaScript logic
+      // Prefer stored snapshot costs (water_cost / electricity_cost) when available.
+      // Fall back to live village rate calculation for legacy rows where costs were not yet snapshotted.
       const maxMeter = DEFAULT_MAX_METER_VALUE;
       let utilityAgg = db('utility_readings as ur')
         .leftJoin('apartments as a2', 'ur.apartment_id', 'a2.id')
@@ -182,7 +181,7 @@ router.get(
         .select('ur.apartment_id')
         .sum({
           total_utility_readings_egp: db.raw(`
-            COALESCE(
+            COALESCE(ur.water_cost,
               CASE 
                 WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL
                 THEN CASE
@@ -191,7 +190,10 @@ router.get(
                   ELSE (${maxMeter} - ur.water_start_reading + ur.water_end_reading) * COALESCE(v2.water_price, 0)
                 END
                 ELSE 0
-              END +
+              END,
+              0
+            ) +
+            COALESCE(ur.electricity_cost,
               CASE 
                 WHEN ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL
                 THEN CASE
@@ -452,7 +454,7 @@ router.get(
         .select('ur.apartment_id')
         .sum({
           total_utility_readings_egp: db.raw(`
-            COALESCE(
+            COALESCE(ur.water_cost,
               CASE 
                 WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL
                 THEN CASE
@@ -461,7 +463,10 @@ router.get(
                   ELSE (${maxMeter} - ur.water_start_reading + ur.water_end_reading) * COALESCE(v2.water_price, 0)
                 END
                 ELSE 0
-              END +
+              END,
+              0
+            ) +
+            COALESCE(ur.electricity_cost,
               CASE 
                 WHEN ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL
                 THEN CASE

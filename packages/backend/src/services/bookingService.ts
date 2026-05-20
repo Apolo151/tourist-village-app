@@ -865,23 +865,30 @@ export class BookingService {
 
     // Transform utility readings to include calculated costs
     const transformedUtilityReadings = utilityReadings.map((ur: any) => {
-      // Calculate water cost if readings exist
-      let waterCost = null;
-      if (ur.water_start_reading !== null && ur.water_start_reading !== undefined && 
-          ur.water_end_reading !== null && ur.water_end_reading !== undefined) {
-        const waterUsage = ur.water_end_reading - ur.water_start_reading;
-        if (waterUsage > 0 && ur.water_price) {
-          waterCost = waterUsage * parseFloat(ur.water_price);
+      // Prefer stored snapshot costs; fall back to live rate with rollover for legacy null rows
+      let waterCost: number | null = null;
+      if (ur.water_cost !== null && ur.water_cost !== undefined) {
+        waterCost = parseFloat(ur.water_cost);
+      } else if (ur.water_start_reading !== null && ur.water_start_reading !== undefined &&
+                 ur.water_end_reading !== null && ur.water_end_reading !== undefined) {
+        const start = parseFloat(ur.water_start_reading);
+        const end = parseFloat(ur.water_end_reading);
+        const usage = end >= start ? end - start : (999999 - start) + end;
+        if (usage > 0 && ur.water_price) {
+          waterCost = usage * parseFloat(ur.water_price);
         }
       }
 
-      // Calculate electricity cost if readings exist
-      let electricityCost = null;
-      if (ur.electricity_start_reading !== null && ur.electricity_start_reading !== undefined &&
-          ur.electricity_end_reading !== null && ur.electricity_end_reading !== undefined) {
-        const electricityUsage = ur.electricity_end_reading - ur.electricity_start_reading;
-        if (electricityUsage > 0 && ur.electricity_price) {
-          electricityCost = electricityUsage * parseFloat(ur.electricity_price);
+      let electricityCost: number | null = null;
+      if (ur.electricity_cost !== null && ur.electricity_cost !== undefined) {
+        electricityCost = parseFloat(ur.electricity_cost);
+      } else if (ur.electricity_start_reading !== null && ur.electricity_start_reading !== undefined &&
+                 ur.electricity_end_reading !== null && ur.electricity_end_reading !== undefined) {
+        const start = parseFloat(ur.electricity_start_reading);
+        const end = parseFloat(ur.electricity_end_reading);
+        const usage = end >= start ? end - start : (999999 - start) + end;
+        if (usage > 0 && ur.electricity_price) {
+          electricityCost = usage * parseFloat(ur.electricity_price);
         }
       }
 
