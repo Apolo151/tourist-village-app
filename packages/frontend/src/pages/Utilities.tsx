@@ -303,32 +303,20 @@ export default function Utilities() {
     return types;
   };
 
-  const calculateBill = (reading: UtilityReading, utilityType: 'water' | 'electricity') => {
-    const village = reading.apartment?.village;
-    if (!village) return null;
-
-    let startReading: number | undefined;
-    let endReading: number | undefined;
-    let unitPrice: number;
-
-    if (utilityType === 'water') {
-      startReading = reading.water_start_reading;
-      endReading = reading.water_end_reading;
-      unitPrice = village.water_price;
-    } else {
-      startReading = reading.electricity_start_reading;
-      endReading = reading.electricity_end_reading;
-      unitPrice = village.electricity_price;
-    }
-
-    if (startReading === undefined || endReading === undefined || endReading <= startReading) {
-      return null;
-    }
-
-    const consumption = endReading - startReading;
+  const getReadingCosts = (reading: UtilityReading) => {
+    const waterConsumption =
+      reading.water_start_reading !== undefined && reading.water_end_reading !== undefined
+        ? reading.water_end_reading - reading.water_start_reading
+        : null;
+    const elecConsumption =
+      reading.electricity_start_reading !== undefined && reading.electricity_end_reading !== undefined
+        ? reading.electricity_end_reading - reading.electricity_start_reading
+        : null;
     return {
-      consumption,
-      cost: consumption * unitPrice
+      waterCost: reading.water_cost ?? null,
+      electricityCost: reading.electricity_cost ?? null,
+      waterConsumption,
+      elecConsumption,
     };
   };
 
@@ -601,8 +589,7 @@ export default function Utilities() {
               </TableHead>
               <TableBody>
                 {utilityReadings.map((reading) => {
-                  const waterBill = calculateBill(reading, 'water');
-                  const electricityBill = calculateBill(reading, 'electricity');
+                  const { waterCost, electricityCost, waterConsumption, elecConsumption } = getReadingCosts(reading);
                   
                   return (
                     <TableRow key={reading.id} hover>
@@ -651,17 +638,17 @@ export default function Utilities() {
                       
                       <TableCell>
                         <Box sx={{ minWidth: 120 }}>
-                          {waterBill && (
+                          {waterCost !== null && (
                             <Typography variant="caption" display="block">
-                              💧 {waterBill.consumption} units = {waterBill.cost.toFixed(2)} EGP
+                              💧 {waterConsumption !== null ? `${waterConsumption} units = ` : ''}{waterCost.toFixed(2)} EGP
                             </Typography>
                           )}
-                          {electricityBill && (
+                          {electricityCost !== null && (
                             <Typography variant="caption" display="block">
-                              ⚡ {electricityBill.consumption} units = {electricityBill.cost.toFixed(2)} EGP
+                              ⚡ {elecConsumption !== null ? `${elecConsumption} units = ` : ''}{electricityCost.toFixed(2)} EGP
                             </Typography>
                           )}
-                          {!waterBill && !electricityBill && (
+                          {waterCost === null && electricityCost === null && (
                             <Typography variant="caption" color="text.secondary">
                               Incomplete readings
                             </Typography>

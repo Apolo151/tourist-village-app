@@ -1091,30 +1091,13 @@ export default function ApartmentDetails() {
                       </TableHead>
                       <TableBody>
                         {relatedUtilityReadings.map(reading => {
-                          // Calculate water and electricity cost on the fly
-                          let waterCost = '-';
-                          let electricityCost = '-';
-                          const village = reading.apartment?.village || apartment?.village;
-                          if (
-                            typeof reading.water_start_reading === 'number' &&
-                            typeof reading.water_end_reading === 'number' &&
-                            village &&
-                            typeof village.water_price === 'number' &&
-                            reading.water_end_reading > reading.water_start_reading
-                          ) {
-                            const consumption = reading.water_end_reading - reading.water_start_reading;
-                            waterCost = `${(consumption * village.water_price).toFixed(2)} EGP`;
-                          }
-                          if (
-                            typeof reading.electricity_start_reading === 'number' &&
-                            typeof reading.electricity_end_reading === 'number' &&
-                            village &&
-                            typeof village.electricity_price === 'number' &&
-                            reading.electricity_end_reading > reading.electricity_start_reading
-                          ) {
-                            const consumption = reading.electricity_end_reading - reading.electricity_start_reading;
-                            electricityCost = `${(consumption * village.electricity_price).toFixed(2)} EGP`;
-                          }
+                          // Use snapshotted costs from API (set at time of creation/update)
+                          const waterCost = reading.water_cost != null
+                            ? `${reading.water_cost.toFixed(2)} EGP`
+                            : '-';
+                          const electricityCost = reading.electricity_cost != null
+                            ? `${reading.electricity_cost.toFixed(2)} EGP`
+                            : '-';
                           return (
                             <TableRow key={reading.id}>
                               <TableCell>{new Date(reading.start_date).toLocaleDateString()}</TableCell>

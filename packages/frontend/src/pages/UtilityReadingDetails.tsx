@@ -82,34 +82,6 @@ const UtilityReadingDetails: React.FC = () => {
     return types;
   };
 
-  const calculateBill = (utilityType: 'water' | 'electricity') => {
-    if (!reading || !reading.apartment?.village) return null;
-
-    const village = reading.apartment.village;
-    let startReading: number | undefined;
-    let endReading: number | undefined;
-    let unitPrice: number;
-
-    if (utilityType === 'water') {
-      startReading = reading.water_start_reading;
-      endReading = reading.water_end_reading;
-      unitPrice = village.water_price;
-    } else {
-      startReading = reading.electricity_start_reading;
-      endReading = reading.electricity_end_reading;
-      unitPrice = village.electricity_price;
-    }
-
-    if (startReading === undefined || endReading === undefined || endReading <= startReading) {
-      return null;
-    }
-
-    const consumption = endReading - startReading;
-    return {
-      consumption,
-      cost: consumption * unitPrice
-    };
-  };
 
   const handleDelete = async () => {
     if (!reading) return;
@@ -154,9 +126,27 @@ const UtilityReadingDetails: React.FC = () => {
   }
 
   const utilityTypes = getUtilityTypesDisplay(reading);
-  const waterBill = calculateBill('water');
-  const electricityBill = calculateBill('electricity');
-  const totalCost = (waterBill?.cost || 0) + (electricityBill?.cost || 0);
+
+  const waterConsumption =
+    reading.water_start_reading !== undefined && reading.water_end_reading !== undefined
+      ? reading.water_end_reading - reading.water_start_reading
+      : null;
+  const elecConsumption =
+    reading.electricity_start_reading !== undefined && reading.electricity_end_reading !== undefined
+      ? reading.electricity_end_reading - reading.electricity_start_reading
+      : null;
+  const waterCost = reading.water_cost ?? null;
+  const electricityCost = reading.electricity_cost ?? null;
+  const totalCost = (waterCost ?? 0) + (electricityCost ?? 0);
+  // Derive the billed rate from stored cost ÷ consumption for display
+  const waterBilledRate =
+    waterCost !== null && waterConsumption !== null && waterConsumption > 0
+      ? waterCost / waterConsumption
+      : null;
+  const elecBilledRate =
+    electricityCost !== null && elecConsumption !== null && elecConsumption > 0
+      ? electricityCost / elecConsumption
+      : null;
 
   return (
     <Box sx={{ width: '100%' }}>
@@ -287,7 +277,7 @@ const UtilityReadingDetails: React.FC = () => {
                     <TableCell align="right">Start Reading</TableCell>
                     <TableCell align="right">End Reading</TableCell>
                     <TableCell align="right">Consumption</TableCell>
-                    <TableCell align="right">Unit Price</TableCell>
+                    <TableCell align="right">Billed Rate</TableCell>
                     <TableCell align="right">Total Cost</TableCell>
                   </TableRow>
                 </TableHead>
@@ -302,13 +292,13 @@ const UtilityReadingDetails: React.FC = () => {
                         {reading.water_end_reading?.toFixed(2) || '-'}
                       </TableCell>
                       <TableCell align="right">
-                        {waterBill ? `${waterBill.consumption.toFixed(2)} units` : '-'}
+                        {waterConsumption !== null ? `${waterConsumption.toFixed(2)} units` : '-'}
                       </TableCell>
                       <TableCell align="right">
-                        {reading.apartment?.village?.water_price?.toFixed(2)} EGP/unit
+                        {waterBilledRate !== null ? `${waterBilledRate.toFixed(2)} EGP/unit` : '-'}
                       </TableCell>
                       <TableCell align="right">
-                        {waterBill ? `${waterBill.cost.toFixed(2)} EGP` : '-'}
+                        {waterCost !== null ? `${waterCost.toFixed(2)} EGP` : '-'}
                       </TableCell>
                     </TableRow>
                   )}
@@ -323,18 +313,18 @@ const UtilityReadingDetails: React.FC = () => {
                         {reading.electricity_end_reading?.toFixed(2) || '-'}
                       </TableCell>
                       <TableCell align="right">
-                        {electricityBill ? `${electricityBill.consumption.toFixed(2)} units` : '-'}
+                        {elecConsumption !== null ? `${elecConsumption.toFixed(2)} units` : '-'}
                       </TableCell>
                       <TableCell align="right">
-                        {reading.apartment?.village?.electricity_price?.toFixed(2)} EGP/unit
+                        {elecBilledRate !== null ? `${elecBilledRate.toFixed(2)} EGP/unit` : '-'}
                       </TableCell>
                       <TableCell align="right">
-                        {electricityBill ? `${electricityBill.cost.toFixed(2)} EGP` : '-'}
+                        {electricityCost !== null ? `${electricityCost.toFixed(2)} EGP` : '-'}
                       </TableCell>
                     </TableRow>
                   )}
                   
-                  {(waterBill || electricityBill) && (
+                  {(waterCost !== null || electricityCost !== null) && (
                     <TableRow>
                       <TableCell colSpan={5} sx={{ fontWeight: 'bold' }}>
                         Total Cost
@@ -353,37 +343,41 @@ const UtilityReadingDetails: React.FC = () => {
         {/* Summary Cards */}
         <Grid size={{ xs: 12, md: 4 }}>
           {/* Bill Summary */}
-          {(waterBill || electricityBill) && (
+          {(waterCost !== null || electricityCost !== null) && (
             <Card sx={{ mb: 3 }}>
               <CardContent>
                 <Typography variant="h6" color="primary" sx={{ mb: 2 }}>
                   Bill Summary
                 </Typography>
                 
-                {waterBill && (
+                {waterCost !== null && (
                   <Box sx={{ mb: 2 }}>
                     <Typography variant="body2" fontWeight="medium">
                       💧 Water Bill
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {formatNumber(waterBill.consumption)} units × {formatNumber(reading.apartment?.village?.water_price || 0)} EGP
-                    </Typography>
+                    {waterConsumption !== null && waterBilledRate !== null && (
+                      <Typography variant="body2" color="text.secondary">
+                        {formatNumber(waterConsumption)} units × {formatNumber(waterBilledRate)} EGP
+                      </Typography>
+                    )}
                     <Typography variant="body1" fontWeight="bold">
-                      {formatCurrency(waterBill.cost, 'EGP')}
+                      {formatCurrency(waterCost, 'EGP')}
                     </Typography>
                   </Box>
                 )}
                 
-                {electricityBill && (
+                {electricityCost !== null && (
                   <Box sx={{ mb: 2 }}>
                     <Typography variant="body2" fontWeight="medium">
                       ⚡ Electricity Bill
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {formatNumber(electricityBill.consumption)} units × {formatNumber(reading.apartment?.village?.electricity_price || 0)} EGP
-                    </Typography>
+                    {elecConsumption !== null && elecBilledRate !== null && (
+                      <Typography variant="body2" color="text.secondary">
+                        {formatNumber(elecConsumption)} units × {formatNumber(elecBilledRate)} EGP
+                      </Typography>
+                    )}
                     <Typography variant="body1" fontWeight="bold">
-                      {formatCurrency(electricityBill.cost, 'EGP')}
+                      {formatCurrency(electricityCost, 'EGP')}
                     </Typography>
                   </Box>
                 )}

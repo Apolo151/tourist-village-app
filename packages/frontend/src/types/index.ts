@@ -28,6 +28,11 @@ export interface UtilityReading {
   created_at: string;
   updated_at: string;
   
+  // Snapshotted cost fields (set at creation/update time)
+  water_cost?: number;
+  electricity_cost?: number;
+  total_cost?: number;
+
   // Joined fields
   apartment?: Apartment;
   booking?: Booking;
@@ -104,6 +109,11 @@ export interface UtilityReading {
   created_at: string;
   updated_at: string;
   
+  // Snapshotted cost fields (set at creation/update time)
+  water_cost?: number;
+  electricity_cost?: number;
+  total_cost?: number;
+
   // Joined fields
   apartment?: Apartment;
   booking?: Booking;
@@ -183,6 +193,11 @@ export interface UtilityReading {
   created_at: string;
   updated_at: string;
   
+  // Snapshotted cost fields (set at creation/update time)
+  water_cost?: number;
+  electricity_cost?: number;
+  total_cost?: number;
+
   // Joined fields
   apartment?: Apartment;
   booking?: Booking;
@@ -424,6 +439,11 @@ export interface UtilityReading {
   created_at: string;
   updated_at: string;
   
+  // Snapshotted cost fields (set at creation/update time)
+  water_cost?: number;
+  electricity_cost?: number;
+  total_cost?: number;
+
   // Joined fields
   apartment?: Apartment;
   booking?: Booking;
