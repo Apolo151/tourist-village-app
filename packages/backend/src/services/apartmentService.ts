@@ -1192,14 +1192,21 @@ export class ApartmentService {
           db.raw(`
             COALESCE((
               SELECT SUM(
-                CASE 
-                  WHEN ur.water_end_reading IS NOT NULL 
-                    AND ur.water_start_reading IS NOT NULL
-                    AND ur.water_end_reading >= ur.water_start_reading 
-                    AND v.water_price > 0
-                  THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price 
-                  ELSE 0 
-                END
+                COALESCE(
+                  ur.water_cost,
+                  CASE 
+                    WHEN ur.water_end_reading IS NOT NULL 
+                      AND ur.water_start_reading IS NOT NULL
+                      AND v.water_price > 0
+                    THEN CASE
+                      WHEN ur.water_end_reading >= ur.water_start_reading
+                      THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price
+                      ELSE (999999 - ur.water_start_reading + ur.water_end_reading) * v.water_price
+                    END
+                    ELSE 0
+                  END,
+                  0
+                )
               )
               FROM utility_readings ur
               WHERE ur.apartment_id = a.id
@@ -1213,14 +1220,21 @@ export class ApartmentService {
           db.raw(`
             COALESCE((
               SELECT SUM(
-                CASE 
-                  WHEN ur.electricity_end_reading IS NOT NULL
-                    AND ur.electricity_start_reading IS NOT NULL
-                    AND ur.electricity_end_reading >= ur.electricity_start_reading 
-                    AND v.electricity_price > 0
-                  THEN (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price 
-                  ELSE 0 
-                END
+                COALESCE(
+                  ur.electricity_cost,
+                  CASE 
+                    WHEN ur.electricity_end_reading IS NOT NULL
+                      AND ur.electricity_start_reading IS NOT NULL
+                      AND v.electricity_price > 0
+                    THEN CASE
+                      WHEN ur.electricity_end_reading >= ur.electricity_start_reading
+                      THEN (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price
+                      ELSE (999999 - ur.electricity_start_reading + ur.electricity_end_reading) * v.electricity_price
+                    END
+                    ELSE 0
+                  END,
+                  0
+                )
               )
               FROM utility_readings ur
               WHERE ur.apartment_id = a.id

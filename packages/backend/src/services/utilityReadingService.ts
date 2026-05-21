@@ -911,28 +911,43 @@ export class UtilityReadingService {
         if (data.end_date !== undefined) updateData.end_date = new Date(data.end_date);
         if (data.who_pays !== undefined) updateData.who_pays = data.who_pays;
 
-        // Recompute and snapshot costs whenever any reading or apartment changes
-        const readingsChanged =
+        // Recompute and snapshot costs only for utilities whose readings actually changed
+        const waterReadingsChanged =
           data.water_start_reading !== undefined ||
           data.water_end_reading !== undefined ||
+          data.apartment_id !== undefined;
+
+        const electricityReadingsChanged =
           data.electricity_start_reading !== undefined ||
           data.electricity_end_reading !== undefined ||
           data.apartment_id !== undefined;
 
-        if (readingsChanged) {
+        if (waterReadingsChanged || electricityReadingsChanged) {
           const effectiveApartmentId = data.apartment_id ?? existingReading.apartment_id;
-          const effectiveWaterStart = data.water_start_reading !== undefined ? data.water_start_reading : (existingReading.water_start_reading ?? null);
-          const effectiveWaterEnd = data.water_end_reading !== undefined ? data.water_end_reading : (existingReading.water_end_reading ?? null);
-          const effectiveElecStart = data.electricity_start_reading !== undefined ? data.electricity_start_reading : (existingReading.electricity_start_reading ?? null);
-          const effectiveElecEnd = data.electricity_end_reading !== undefined ? data.electricity_end_reading : (existingReading.electricity_end_reading ?? null);
-
           const apt = await trx('apartments').where('id', effectiveApartmentId).first();
           const vil = apt ? await trx('villages').where('id', apt.village_id).first() : null;
           const waterPrice = vil ? parseFloat(vil.water_price) || 0 : 0;
           const electricityPrice = vil ? parseFloat(vil.electricity_price) || 0 : 0;
 
-          updateData.water_cost = calculateMeterUsage(effectiveWaterStart, effectiveWaterEnd) * waterPrice;
-          updateData.electricity_cost = calculateMeterUsage(effectiveElecStart, effectiveElecEnd) * electricityPrice;
+          if (waterReadingsChanged) {
+            const effectiveWaterStart = data.water_start_reading !== undefined
+              ? data.water_start_reading
+              : (existingReading.water_start_reading ?? null);
+            const effectiveWaterEnd = data.water_end_reading !== undefined
+              ? data.water_end_reading
+              : (existingReading.water_end_reading ?? null);
+            updateData.water_cost = calculateMeterUsage(effectiveWaterStart, effectiveWaterEnd) * waterPrice;
+          }
+
+          if (electricityReadingsChanged) {
+            const effectiveElecStart = data.electricity_start_reading !== undefined
+              ? data.electricity_start_reading
+              : (existingReading.electricity_start_reading ?? null);
+            const effectiveElecEnd = data.electricity_end_reading !== undefined
+              ? data.electricity_end_reading
+              : (existingReading.electricity_end_reading ?? null);
+            updateData.electricity_cost = calculateMeterUsage(effectiveElecStart, effectiveElecEnd) * electricityPrice;
+          }
         }
 
         await trx('utility_readings').where('id', id).update(updateData);
@@ -995,17 +1010,22 @@ export class UtilityReadingService {
       .select('ur.who_pays')
       .count('ur.id as count')
       .avg(db.raw(`
-        CASE 
-          WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL 
-            AND ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL
-          THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price + 
-               (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price
-          WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL
-          THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price
-          WHEN ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL
-          THEN (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price
-          ELSE 0
-        END
+        COALESCE(ur.water_cost,
+          CASE
+            WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL
+            THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price
+            ELSE 0
+          END,
+          0
+        ) +
+        COALESCE(ur.electricity_cost,
+          CASE
+            WHEN ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL
+            THEN (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price
+            ELSE 0
+          END,
+          0
+        )
       `)).as('avg_cost')
       .groupBy('ur.who_pays');
 
@@ -1016,17 +1036,22 @@ export class UtilityReadingService {
       .select('v.name as village_name')
       .count('ur.id as reading_count')
       .avg(db.raw(`
-        CASE 
-          WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL 
-            AND ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL
-          THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price + 
-               (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price
-          WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL
-          THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price
-          WHEN ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL
-          THEN (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price
-          ELSE 0
-        END
+        COALESCE(ur.water_cost,
+          CASE
+            WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL
+            THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price
+            ELSE 0
+          END,
+          0
+        ) +
+        COALESCE(ur.electricity_cost,
+          CASE
+            WHEN ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL
+            THEN (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price
+            ELSE 0
+          END,
+          0
+        )
       `)).as('avg_cost')
       .groupBy('v.name')
       .orderBy('reading_count', 'desc');
