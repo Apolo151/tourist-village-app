@@ -911,25 +911,18 @@ export class UtilityReadingService {
         if (data.end_date !== undefined) updateData.end_date = new Date(data.end_date);
         if (data.who_pays !== undefined) updateData.who_pays = data.who_pays;
 
-        // Recompute and snapshot costs only for utilities whose readings actually changed
-        const waterReadingsChanged =
-          data.water_start_reading !== undefined ||
-          data.water_end_reading !== undefined ||
-          data.apartment_id !== undefined;
+        // Recompute costs only when explicitly requested via flags
+        const recalcWater = data.recalculate_water_cost === true;
+        const recalcElec = data.recalculate_electricity_cost === true;
 
-        const electricityReadingsChanged =
-          data.electricity_start_reading !== undefined ||
-          data.electricity_end_reading !== undefined ||
-          data.apartment_id !== undefined;
-
-        if (waterReadingsChanged || electricityReadingsChanged) {
+        if (recalcWater || recalcElec) {
           const effectiveApartmentId = data.apartment_id ?? existingReading.apartment_id;
           const apt = await trx('apartments').where('id', effectiveApartmentId).first();
           const vil = apt ? await trx('villages').where('id', apt.village_id).first() : null;
           const waterPrice = vil ? parseFloat(vil.water_price) || 0 : 0;
           const electricityPrice = vil ? parseFloat(vil.electricity_price) || 0 : 0;
 
-          if (waterReadingsChanged) {
+          if (recalcWater) {
             const effectiveWaterStart = data.water_start_reading !== undefined
               ? data.water_start_reading
               : (existingReading.water_start_reading ?? null);
@@ -939,7 +932,7 @@ export class UtilityReadingService {
             updateData.water_cost = calculateMeterUsage(effectiveWaterStart, effectiveWaterEnd) * waterPrice;
           }
 
-          if (electricityReadingsChanged) {
+          if (recalcElec) {
             const effectiveElecStart = data.electricity_start_reading !== undefined
               ? data.electricity_start_reading
               : (existingReading.electricity_start_reading ?? null);

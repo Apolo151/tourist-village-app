@@ -16,7 +16,9 @@ import {
   Alert,
   Card,
   CardContent,
-  Divider
+  Divider,
+  FormControlLabel,
+  Checkbox
 } from '@mui/material';
 import { ArrowBack as ArrowBackIcon } from '@mui/icons-material';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -99,6 +101,8 @@ export default function CreateUtilityReading(props: CreateUtilityReadingProps) {
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [whoPays, setWhoPays] = useState<'owner' | 'renter' | 'company'>('renter');
   const [submitting, setSubmitting] = useState(false);
+  const [recalculateWaterCost, setRecalculateWaterCost] = useState(false);
+  const [recalculateElectricityCost, setRecalculateElectricityCost] = useState(false);
 
   // Add state for project/phase filter and villages
   const [villages, setVillages] = useState<Village[]>([]);
@@ -123,13 +127,24 @@ export default function CreateUtilityReading(props: CreateUtilityReadingProps) {
       }
       
       const result = await apartmentService.getApartments(filters);
-      setApartments(result.data);
+      setApartments(prev => {
+        const merged = result.data;
+        if (!apartmentId || merged.some(a => a.id === apartmentId)) {
+          return merged;
+        }
+        const fallback =
+          prev.find(a => a.id === apartmentId) ??
+          (existingReading?.apartment && existingReading.apartment_id === apartmentId
+            ? ({ ...existingReading.apartment } as Apartment)
+            : undefined);
+        return fallback ? [fallback, ...merged] : merged;
+      });
     } catch (err) {
       console.error('Error loading filtered apartments:', err);
     } finally {
       setSearchingApartments(false);
     }
-  }, [projectFilter, phaseFilter]);
+  }, [projectFilter, phaseFilter, apartmentId, existingReading]);
 
   // Fetch villages on mount
   useEffect(() => {
@@ -231,11 +246,11 @@ export default function CreateUtilityReading(props: CreateUtilityReadingProps) {
   
   // Load apartments when filters change or component mounts
   useEffect(() => {
-    // Don't reload if we're already loading or if we're in a locked apartment state
-    if (!loading && !(lockApartment && propApartmentId)) {
+    // Don't reload if we're already loading, locked apartment, or edit bootstrap in progress
+    if (!loading && !(lockApartment && propApartmentId) && !(isEditMode && existingReading && !projectFilter)) {
       loadFilteredApartments();
     }
-  }, [projectFilter, phaseFilter, loading, lockApartment, propApartmentId, loadFilteredApartments]);
+  }, [projectFilter, phaseFilter, loading, lockApartment, propApartmentId, loadFilteredApartments, isEditMode, existingReading]);
 
   // Handle server-side search for apartments
   const handleApartmentSearch = async (searchQuery: string): Promise<void> => {
@@ -653,20 +668,22 @@ export default function CreateUtilityReading(props: CreateUtilityReadingProps) {
         return;
       }
 
-      const readingData = {
+      const readingData: CreateUtilityReadingRequest & UpdateUtilityReadingRequest = {
         apartment_id: apartmentId,
         booking_id: bookingId,
-        water_start_reading: waterStartReading,
-        water_end_reading: waterEndReading,
-        electricity_start_reading: electricityStartReading,
-        electricity_end_reading: electricityEndReading,
+        water_start_reading: waterStartReading === undefined ? undefined : Number(waterStartReading),
+        water_end_reading: waterEndReading === undefined ? undefined : Number(waterEndReading),
+        electricity_start_reading: electricityStartReading === undefined ? undefined : Number(electricityStartReading),
+        electricity_end_reading: electricityEndReading === undefined ? undefined : Number(electricityEndReading),
         start_date: startDate!.toISOString(),
         end_date: endDate!.toISOString(),
         who_pays: whoPays
       };
 
       if (isEditMode && id && !isQuickAction) {
-        await utilityReadingService.updateUtilityReading(parseInt(id), readingData as UpdateUtilityReadingRequest);
+        readingData.recalculate_water_cost = recalculateWaterCost;
+        readingData.recalculate_electricity_cost = recalculateElectricityCost;
+        await utilityReadingService.updateUtilityReading(parseInt(id), readingData);
         if (typeof onSuccess === 'function') {
           (onSuccess as () => void)();
         } else {
@@ -689,24 +706,28 @@ export default function CreateUtilityReading(props: CreateUtilityReadingProps) {
 
   const selectedApartment = (apartments || []).find(apt => apt.id === apartmentId);
   const selectedBooking = (bookings || []).find(b => b.id === bookingId);
+  const resolvedVillage =
+    selectedApartment?.village
+    ?? existingReading?.apartment?.village
+    ?? villages.find(v => v.id === Number(projectFilter));
   
   // Calculate potential bills
-    const waterBill = (typeof waterStartReading === 'number' && typeof waterEndReading === 'number' && selectedApartment?.village)
+  const waterBill = (typeof waterStartReading === 'number' && typeof waterEndReading === 'number' && resolvedVillage)
     ? utilityReadingService.calculateUtilityCost(
         Number(waterStartReading),
         Number(waterEndReading),
         'water',
-        Number(selectedApartment.village.electricity_price),
-        Number(selectedApartment.village.water_price)
+        Number(resolvedVillage.electricity_price),
+        Number(resolvedVillage.water_price)
       )
     : null;
-  const electricityBill = (typeof electricityStartReading === 'number' && typeof electricityEndReading === 'number' && selectedApartment?.village)
+  const electricityBill = (typeof electricityStartReading === 'number' && typeof electricityEndReading === 'number' && resolvedVillage)
     ? utilityReadingService.calculateUtilityCost(
         Number(electricityStartReading),
         Number(electricityEndReading),
         'electricity',
-        Number(selectedApartment.village.electricity_price),
-        Number(selectedApartment.village.water_price)
+        Number(resolvedVillage.electricity_price),
+        Number(resolvedVillage.water_price)
       )
     : null;
 
@@ -946,6 +967,23 @@ export default function CreateUtilityReading(props: CreateUtilityReadingProps) {
               helperText="Ending meter reading for water"
             />
           </Grid>
+          {isEditMode && resolvedVillage && (
+            <Grid size={{ xs: 12 }}>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={recalculateWaterCost}
+                    onChange={(e) => setRecalculateWaterCost(e.target.checked)}
+                  />
+                }
+                label="Recalculate water cost at current rate"
+              />
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 4 }}>
+                Current rate: {formatNumber(resolvedVillage.water_price)} EGP/unit.
+                Check to overwrite the stored water cost using the readings above.
+              </Typography>
+            </Grid>
+          )}
           <Grid size={{ xs: 12 }}>
             <Divider sx={{ my: 2 }} />
             <Typography variant="h6" sx={{ mb: 2 }}>
@@ -975,6 +1013,23 @@ export default function CreateUtilityReading(props: CreateUtilityReadingProps) {
               helperText="Ending meter reading for electricity"
             />
           </Grid>
+          {isEditMode && resolvedVillage && (
+            <Grid size={{ xs: 12 }}>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={recalculateElectricityCost}
+                    onChange={(e) => setRecalculateElectricityCost(e.target.checked)}
+                  />
+                }
+                label="Recalculate electricity cost at current rate"
+              />
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 4 }}>
+                Current rate: {formatNumber(resolvedVillage.electricity_price)} EGP/unit.
+                Check to overwrite the stored electricity cost using the readings above.
+              </Typography>
+            </Grid>
+          )}
           {/* Submit Buttons */}
           <Grid size={{ xs: 12 }}>
             <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 3 }}>
@@ -1067,11 +1122,11 @@ export default function CreateUtilityReading(props: CreateUtilityReadingProps) {
                 </CardContent>
               </Card>
             )}
-            {selectedApartment?.village && (
+            {resolvedVillage && (
               <Alert severity="info" sx={{ mt: 2 }}>
                 <Typography variant="caption">
-                  Project Rates: Water {Number(selectedApartment.village.water_price)} EGP/unit, 
-                  Electricity {Number(selectedApartment.village.electricity_price)} EGP/unit
+                  Project Rates: Water {Number(resolvedVillage.water_price)} EGP/unit, 
+                  Electricity {Number(resolvedVillage.electricity_price)} EGP/unit
                 </Typography>
               </Alert>
             )}

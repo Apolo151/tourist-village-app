@@ -1371,7 +1371,19 @@ export class ValidationMiddleware {
     const errors: ValidationError[] = [];
 
     // Check if at least one field is provided
-    const allowedFields = ['apartment_id', 'booking_id', 'water_start_reading', 'water_end_reading', 'electricity_start_reading', 'electricity_end_reading', 'start_date', 'end_date', 'who_pays'];
+    const allowedFields = [
+      'apartment_id',
+      'booking_id',
+      'water_start_reading',
+      'water_end_reading',
+      'electricity_start_reading',
+      'electricity_end_reading',
+      'start_date',
+      'end_date',
+      'who_pays',
+      'recalculate_water_cost',
+      'recalculate_electricity_cost'
+    ];
     const providedFields = Object.keys(data).filter(key => allowedFields.includes(key));
     
     if (providedFields.length === 0) {
@@ -1427,6 +1439,14 @@ export class ValidationMiddleware {
 
     if (data.electricity_end_reading !== undefined && (typeof data.electricity_end_reading !== 'number' || data.electricity_end_reading < 0)) {
       errors.push({ field: 'electricity_end_reading', message: 'Electricity end reading must be a non-negative number' });
+    }
+
+    if (data.recalculate_water_cost !== undefined && typeof data.recalculate_water_cost !== 'boolean') {
+      errors.push({ field: 'recalculate_water_cost', message: 'recalculate_water_cost must be a boolean' });
+    }
+
+    if (data.recalculate_electricity_cost !== undefined && typeof data.recalculate_electricity_cost !== 'boolean') {
+      errors.push({ field: 'recalculate_electricity_cost', message: 'recalculate_electricity_cost must be a boolean' });
     }
 
     if (errors.length > 0) {
