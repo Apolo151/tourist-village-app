@@ -64,7 +64,7 @@ check_prerequisites() {
         exit 1
     fi
     
-    if ! command -v docker-compose &> /dev/null; then
+    if ! command -v docker compose &> /dev/null; then
         print_error "Docker Compose is not installed. Please install Docker Compose first."
         exit 1
     fi
@@ -90,7 +90,7 @@ setup() {
     
     # Build images
     print_status "Building Docker images..."
-    docker-compose build
+    docker compose build
     
     print_success "Setup completed successfully"
     print_warning "Please update the .env files with your configuration before starting the services"
@@ -99,7 +99,7 @@ setup() {
 # Start development environment
 start_dev() {
     print_status "Starting development environment..."
-    docker-compose -f docker-compose.yaml -f docker-compose.dev.yaml up -d
+    docker compose -f docker compose.yaml -f docker compose.dev.yaml up -d
     
     print_status "Waiting for services to be ready..."
     sleep 10
@@ -119,7 +119,7 @@ start_dev() {
 # Start production environment
 start_prod() {
     print_status "Starting production environment..."
-    docker-compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d
+    docker compose -f docker compose.yaml -f docker compose.prod.yaml up -d
     
     print_status "Waiting for services to be ready..."
     sleep 15
@@ -135,7 +135,7 @@ start_prod() {
 # Stop all services
 stop() {
     print_status "Stopping all services..."
-    docker-compose down
+    docker compose down
     print_success "All services stopped"
 }
 
@@ -144,16 +144,16 @@ restart() {
     print_status "Restarting services..."
     stop
     sleep 5
-    docker-compose up -d
+    docker compose up -d
     print_success "Services restarted"
 }
 
 # Show logs
 show_logs() {
     if [ "$1" = "-f" ] || [ "$1" = "--follow" ]; then
-        docker-compose logs -f
+        docker compose logs -f
     else
-        docker-compose logs
+        docker compose logs
     fi
 }
 
@@ -163,7 +163,7 @@ clean() {
     read -r response
     if [[ "$response" =~ ^([yY][eE][sS]|[yY])$ ]]; then
         print_status "Cleaning up..."
-        docker-compose down -v --remove-orphans
+        docker compose down -v --remove-orphans
         docker system prune -f
         print_success "Cleanup completed"
     else
@@ -177,9 +177,9 @@ reset_db() {
     read -r response
     if [[ "$response" =~ ^([yY][eE][sS]|[yY])$ ]]; then
         print_status "Resetting database..."
-        docker-compose exec backend npm run migrate:rollback
-        docker-compose exec backend npm run migrate
-        docker-compose exec backend npm run seed:run
+        docker compose exec backend npm run migrate:rollback
+        docker compose exec backend npm run migrate
+        docker compose exec backend npm run seed:run
         print_success "Database reset completed"
     else
         print_status "Database reset cancelled"
@@ -191,7 +191,7 @@ backup_db() {
     local backup_file="backup_$(date +%Y%m%d_%H%M%S).sql"
     print_status "Creating database backup: $backup_file"
     
-    docker-compose exec -T db pg_dump -U postgres tourist_village_db > "backups/$backup_file"
+    docker compose exec -T db pg_dump -U postgres tourist_village_db > "backups/$backup_file"
     
     print_success "Database backup created: backups/$backup_file"
 }
@@ -212,7 +212,7 @@ restore_db() {
     read -r response
     if [[ "$response" =~ ^([yY][eE][sS]|[yY])$ ]]; then
         print_status "Restoring database from: $1"
-        docker-compose exec -T db psql -U postgres -d tourist_village_db < "$1"
+        docker compose exec -T db psql -U postgres -d tourist_village_db < "$1"
         print_success "Database restored successfully"
     else
         print_status "Database restore cancelled"
@@ -222,21 +222,21 @@ restore_db() {
 # Run migrations
 migrate() {
     print_status "Running database migrations..."
-    docker-compose exec backend npm run migrate
+    docker compose exec backend npm run migrate
     print_success "Migrations completed"
 }
 
 # Seed database
 seed() {
     print_status "Seeding database with initial data..."
-    docker-compose exec backend npm run seed:run
+    docker compose exec backend npm run seed:run
     print_success "Database seeded successfully"
 }
 
 # Run tests
 run_tests() {
     print_status "Running tests..."
-    docker-compose exec backend npm test
+    docker compose exec backend npm test
     print_success "Tests completed"
 }
 
