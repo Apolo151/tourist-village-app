@@ -826,8 +826,12 @@ router.get(
             ur.electricity_start_reading != null ? parseFloat(ur.electricity_start_reading) : null,
             ur.electricity_end_reading != null ? parseFloat(ur.electricity_end_reading) : null,
           );
-          const waterCost = waterUsage * (parseFloat(ur.water_price) || 0);
-          const electricityCost = electricityUsage * (parseFloat(ur.electricity_price) || 0);
+          const waterCost = ur.water_cost != null
+            ? parseFloat(ur.water_cost)
+            : waterUsage * (parseFloat(ur.water_price) || 0);
+          const electricityCost = ur.electricity_cost != null
+            ? parseFloat(ur.electricity_cost)
+            : electricityUsage * (parseFloat(ur.electricity_price) || 0);
           const totalCost = waterCost + electricityCost;
           // Build concise description
           let descParts = [];
@@ -1285,24 +1289,30 @@ router.get(
         .leftJoin('villages as v', 'a.village_id', 'v.id')
         .select(
           db.raw(`COALESCE(SUM(
-            CASE 
-              WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL AND ur.who_pays = 'renter'
-              THEN CASE
-                WHEN ur.water_end_reading >= ur.water_start_reading
-                THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price
-                ELSE (${DEFAULT_MAX_METER_VALUE} - ur.water_start_reading + ur.water_end_reading) * v.water_price
-              END
-              ELSE 0 
-            END +
-            CASE 
-              WHEN ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL AND ur.who_pays = 'renter'
-              THEN CASE
-                WHEN ur.electricity_end_reading >= ur.electricity_start_reading
-                THEN (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price
-                ELSE (${DEFAULT_MAX_METER_VALUE} - ur.electricity_start_reading + ur.electricity_end_reading) * v.electricity_price
-              END
-              ELSE 0 
-            END
+            COALESCE(ur.water_cost,
+              CASE 
+                WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL AND ur.who_pays = 'renter'
+                THEN CASE
+                  WHEN ur.water_end_reading >= ur.water_start_reading
+                  THEN (ur.water_end_reading - ur.water_start_reading) * v.water_price
+                  ELSE (${DEFAULT_MAX_METER_VALUE} - ur.water_start_reading + ur.water_end_reading) * v.water_price
+                END
+                ELSE 0 
+              END,
+              0
+            ) +
+            COALESCE(ur.electricity_cost,
+              CASE 
+                WHEN ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL AND ur.who_pays = 'renter'
+                THEN CASE
+                  WHEN ur.electricity_end_reading >= ur.electricity_start_reading
+                  THEN (ur.electricity_end_reading - ur.electricity_start_reading) * v.electricity_price
+                  ELSE (${DEFAULT_MAX_METER_VALUE} - ur.electricity_start_reading + ur.electricity_end_reading) * v.electricity_price
+                END
+                ELSE 0 
+              END,
+              0
+            )
           ), 0) as total_egp`)
         )
         .where('ur.apartment_id', apartmentId)
@@ -1455,16 +1465,27 @@ router.get(
             'Utility reading from ' || ur.start_date || ' to ' || ur.end_date || ' (' || ur.who_pays || ' pays)' as description
           `),
           db.raw(`
-            COALESCE(
+            COALESCE(ur.water_cost,
               CASE 
-                WHEN COALESCE(ur.water_end_reading, 0) >= COALESCE(ur.water_start_reading, 0)
-                THEN (COALESCE(ur.water_end_reading, 0) - COALESCE(ur.water_start_reading, 0)) * COALESCE(v.water_price, 0)
-                ELSE (${DEFAULT_MAX_METER_VALUE} - COALESCE(ur.water_start_reading, 0) + COALESCE(ur.water_end_reading, 0)) * COALESCE(v.water_price, 0)
-              END +
+                WHEN ur.water_start_reading IS NOT NULL AND ur.water_end_reading IS NOT NULL
+                THEN CASE
+                  WHEN ur.water_end_reading >= ur.water_start_reading
+                  THEN (ur.water_end_reading - ur.water_start_reading) * COALESCE(v.water_price, 0)
+                  ELSE (${DEFAULT_MAX_METER_VALUE} - ur.water_start_reading + ur.water_end_reading) * COALESCE(v.water_price, 0)
+                END
+                ELSE 0
+              END,
+              0
+            ) +
+            COALESCE(ur.electricity_cost,
               CASE 
-                WHEN COALESCE(ur.electricity_end_reading, 0) >= COALESCE(ur.electricity_start_reading, 0)
-                THEN (COALESCE(ur.electricity_end_reading, 0) - COALESCE(ur.electricity_start_reading, 0)) * COALESCE(v.electricity_price, 0)
-                ELSE (${DEFAULT_MAX_METER_VALUE} - COALESCE(ur.electricity_start_reading, 0) + COALESCE(ur.electricity_end_reading, 0)) * COALESCE(v.electricity_price, 0)
+                WHEN ur.electricity_start_reading IS NOT NULL AND ur.electricity_end_reading IS NOT NULL
+                THEN CASE
+                  WHEN ur.electricity_end_reading >= ur.electricity_start_reading
+                  THEN (ur.electricity_end_reading - ur.electricity_start_reading) * COALESCE(v.electricity_price, 0)
+                  ELSE (${DEFAULT_MAX_METER_VALUE} - ur.electricity_start_reading + ur.electricity_end_reading) * COALESCE(v.electricity_price, 0)
+                END
+                ELSE 0
               END,
               0
             ) as amount
