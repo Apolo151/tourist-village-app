@@ -624,6 +624,8 @@ export interface UpdateUtilityReadingRequest {
   start_date?: string; // ISO date string
   end_date?: string; // ISO date string
   who_pays?: 'owner' | 'renter' | 'company';
+  recalculate_water_cost?: boolean;
+  recalculate_electricity_cost?: boolean;
 }
 
 export interface UtilityReadingFilters {
